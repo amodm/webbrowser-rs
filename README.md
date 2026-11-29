@@ -4,12 +4,12 @@
 [![Crates.io Downloads](https://img.shields.io/crates/d/webbrowser.svg)](https://crates.io/crates/webbrowser)
 [![License](https://img.shields.io/crates/l/webbrowser.svg)](#license)
 
-![Linux Build](https://github.com/amodm/webbrowser-rs/workflows/Linux/badge.svg?branch=main&x=1)
-![Windows Build](https://github.com/amodm/webbrowser-rs/workflows/Windows/badge.svg?branch=main&x=1)
-![MacOS Build](https://github.com/amodm/webbrowser-rs/workflows/MacOS/badge.svg?branch=main&x=1)
-![iOS Build](https://github.com/amodm/webbrowser-rs/workflows/iOS/badge.svg?branch=main&x=1)
-![Android Build](https://github.com/amodm/webbrowser-rs/workflows/Android/badge.svg?branch=main&x=1)
-![WASM Build](https://github.com/amodm/webbrowser-rs/workflows/WASM/badge.svg?branch=main&x=1)
+![Linux Build](https://github.com/amodm/webbrowser-rs/actions/workflows/linux.yaml/badge.svg?branch=main&x=1)
+![Windows Build](https://github.com/amodm/webbrowser-rs/actions/workflows/windows.yaml/badge.svg?branch=main&x=1)
+![MacOS Build](https://github.com/amodm/webbrowser-rs/actions/workflows/macos.yaml/badge.svg?branch=main&x=1)
+![iOS Build](https://github.com/amodm/webbrowser-rs/actions/workflows/ios.yaml/badge.svg?branch=main&x=1)
+![Android Build](https://github.com/amodm/webbrowser-rs/actions/workflows/android.yaml/badge.svg?branch=main&x=1)
+![WASM Build](https://github.com/amodm/webbrowser-rs/actions/workflows/wasm.yaml/badge.svg?branch=main&x=1)
 
 Rust library to open URLs and local files in the web browsers available on a platform, with guarantees of [Consistent Behaviour](#consistent-behaviour).
 

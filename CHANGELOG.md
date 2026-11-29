@@ -3,6 +3,10 @@
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [1.2.8] - 2026-11-29 <a name="1.2.8"></a>
+### Fixed
+- Windows: honour quotes specified in a browser command. See PR #131
+
 ## [1.2.7] - 2026-11-11 <a name="1.2.7"></a>
 ### Fixed
 - Fix utf-8 token boundaries. See #128
@@ -260,7 +264,8 @@ executable. This was reported privately by [@offalltn](https://github.com/offall
 ### Added
 - Initial release.
 
-[Unreleased]: https://github.com/amodm/webbrowser-rs/compare/v1.2.7...HEAD
+[Unreleased]: https://github.com/amodm/webbrowser-rs/compare/v1.2.8...HEAD
+[1.2.8]: https://github.com/amodm/webbrowser-rs/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/amodm/webbrowser-rs/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/amodm/webbrowser-rs/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/amodm/webbrowser-rs/compare/v1.2.4...v1.2.5

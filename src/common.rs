@@ -98,6 +98,10 @@ pub(crate) fn run_command(
     background: bool,
     options: &BrowserOptions,
 ) -> Result<()> {
+    if let Some(token) = &options.activation_token {
+        cmd.env("XDG_ACTIVATION_TOKEN", token);
+    }
+
     // if dry_run, we return a true, as executable existence check has
     // already been done
     if options.dry_run {
@@ -333,5 +337,15 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// The activation token reaches the launched command through `XDG_ACTIVATION_TOKEN`.
+    #[test]
+    fn test_activation_token_is_passed() {
+        let mut options = BrowserOptions::new();
+        options.with_activation_token("test-token");
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", r#"test "$XDG_ACTIVATION_TOKEN" = test-token"#]);
+        run_command(&mut cmd, false, &options).expect("token not passed to the command");
     }
 }

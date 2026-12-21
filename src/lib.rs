@@ -185,6 +185,7 @@ pub struct BrowserOptions {
     suppress_output: bool,
     target_hint: String,
     dry_run: bool,
+    activation_token: Option<String>,
     #[cfg(target_os = "macos")]
     dont_switch: bool,
 }
@@ -205,6 +206,7 @@ impl std::default::Default for BrowserOptions {
             suppress_output: true,
             target_hint,
             dry_run: false,
+            activation_token: None,
             #[cfg(target_os = "macos")]
             dont_switch: false,
         }
@@ -240,6 +242,15 @@ impl BrowserOptions {
     /// succeeded. Note the "likely" here - it's still indicative than guaranteed.
     pub fn with_dry_run(&mut self, dry_run: bool) -> &mut Self {
         self.dry_run = dry_run;
+        self
+    }
+
+    /// Pass an [XDG activation token](https://wayland.app/protocols/xdg-activation-v1) to the
+    /// browser, via the `XDG_ACTIVATION_TOKEN` environment variable. On Wayland, the compositor
+    /// raises the browser window only if it gets a valid token, typically obtained from the
+    /// focused window of the calling application. Ignored on platforms other than Linux/BSD.
+    pub fn with_activation_token(&mut self, token: &str) -> &mut Self {
+        self.activation_token = Some(token.to_owned());
         self
     }
 

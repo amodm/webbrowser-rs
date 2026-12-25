@@ -447,8 +447,9 @@ fn open_using_xdg_config(config_path: &PathBuf, options: &BrowserOptions, url: &
             in_desktop_entry = false;
         } else if in_desktop_entry && !line.starts_with('#') {
             if let Some(idx) = line.find('=') {
-                let key = &line[..idx];
-                let value = &line[idx + 1..];
+                // spaces around the = are to be ignored
+                let key = line[..idx].trim_end();
+                let value = line[idx + 1..].trim_start();
                 match key {
                     "Exec" => cmdline = Some(value.to_owned()),
                     "Hidden" => hidden = value == "true",
@@ -464,15 +465,14 @@ fn open_using_xdg_config(config_path: &PathBuf, options: &BrowserOptions, url: &
         return Err(Error::new(ErrorKind::NotFound, "xdg config is hidden"));
     }
 
-    if let Some(cmdline) = cmdline {
+    let cmdarr = split_xdg_exec(&cmdline.unwrap_or_default());
+    if let Some(browser_cmd) = cmdarr.first() {
         // we have a valid configuration
-        let cmdarr: Vec<&str> = cmdline.split_ascii_whitespace().collect();
-        let browser_cmd = cmdarr[0];
         for_matching_path(browser_cmd, |pb| {
             let mut cmd = Command::new(pb);
             let mut url_added = false;
             for arg in cmdarr.iter().skip(1) {
-                match *arg {
+                match arg.as_str() {
                     "%u" | "%U" | "%f" | "%F" => {
                         url_added = true;
                         cmd.arg(url)
@@ -490,6 +490,41 @@ fn open_using_xdg_config(config_path: &PathBuf, options: &BrowserOptions, url: &
         // we don't have a valid config
         Err(Error::new(ErrorKind::NotFound, "not a valid xdg config"))
     }
+}
+
+/// Split the value of an `Exec` key into the program and its arguments, removing the quotes.
+///
+/// Spaces inside double quotes do not split, and a `\` there escapes a `"`, `` ` ``, `$` or `\`.
+/// These rules differ from the Windows ones, so [crate::common::for_each_windows_token] can't be
+/// used here.
+///
+/// See https://specifications.freedesktop.org/desktop-entry-spec/latest/exec-variables.html
+fn split_xdg_exec(exec: &str) -> Vec<String> {
+    // `\\` stands for `\` in any desktop entry value, and is replaced before looking at quotes
+    let exec = exec.replace(r"\\", r"\");
+    let mut args: Vec<String> = Vec::new();
+    // the argument being read, or None if we are between two arguments
+    let mut arg: Option<String> = None;
+    let mut in_quotes = false;
+    let mut chars = exec.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {
+                in_quotes = !in_quotes;
+                // so that "" is an empty argument, instead of none
+                arg.get_or_insert_default();
+            }
+            '\\' if in_quotes => {
+                // we leave a \ which doesn't escape anything untouched
+                let escaped = chars.next_if(|c| matches!(c, '"' | '`' | '$' | '\\'));
+                arg.get_or_insert_default().push(escaped.unwrap_or(ch));
+            }
+            _ if ch.is_ascii_whitespace() && !in_quotes => args.extend(arg.take()),
+            _ => arg.get_or_insert_default().push(ch),
+        }
+    }
+    args.extend(arg);
+    args
 }
 
 /// Get the list of directories in which the desktop file needs to be searched
@@ -679,6 +714,98 @@ Exec=/bin/ls
         let _ = std::fs::remove_file(&config_path);
 
         assert_eq!(flag.trim(), &txt_path);
+    }
+
+    /// Opens `url` using a desktop entry with `exec_line` in it (with `{}` replaced by the path of
+    /// a script that records the argv it receives), and returns the recorded argv
+    fn record_xdg_argv(name: &str, exec_line: &str, url: &str) -> Result<Vec<String>> {
+        let flag_path = get_temp_path(name, "flag");
+        let browser_path = get_temp_path(name, "browser");
+        let config_path = get_temp_path(name, "desktop");
+        let _ = std::fs::remove_file(&flag_path);
+
+        std::fs::write(
+            &browser_path,
+            format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{flag_path}\"\n"),
+        )
+        .expect("failed to write browser file");
+        std::fs::set_permissions(&browser_path, std::fs::Permissions::from_mode(0o755))
+            .expect("failed to set permissions");
+
+        // Terminal=true makes us wait for the script to finish, so there's no need to poll
+        let exec_line = exec_line.replace("{}", &browser_path);
+        std::fs::write(
+            &config_path,
+            format!("[Desktop Entry]\nTerminal=true\n{exec_line}\n"),
+        )
+        .expect("failed to write xdg desktop file");
+
+        let result = open_using_xdg_config(
+            &PathBuf::from(&config_path),
+            &BrowserOptions::default(),
+            url,
+        );
+        let recorded = std::fs::read_to_string(&flag_path);
+
+        let _ = std::fs::remove_file(&flag_path);
+        let _ = std::fs::remove_file(&browser_path);
+        let _ = std::fs::remove_file(&config_path);
+
+        result?;
+        Ok(recorded?.lines().map(String::from).collect())
+    }
+
+    /// An entry without a command must be skipped, so that the fallbacks get tried
+    #[test]
+    #[serial]
+    fn test_xdg_empty_exec() {
+        for exec_line in ["Exec=", "Exec=  ", "Exec = ", "Exec=\"\"", ""] {
+            let err = record_xdg_argv("test_xdg_empty", exec_line, "https://example.com/")
+                .expect_err("should not have found a command");
+            assert_eq!(err.kind(), ErrorKind::NotFound, "input: {exec_line:?}");
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn test_xdg_exec_quotes_and_spaces() {
+        let url = "https://example.com/?a=%u";
+        let cases: &[(&str, &[&str])] = &[
+            // no quotes
+            ("Exec={} %u", &[url]),
+            ("Exec={} p1  %U p3", &["p1", url, "p3"]),
+            ("Exec={} --option1", &["--option1", url]),
+            ("Exec={} 'a b' c\\d %f", &["'a", "b'", "c\\d", url]),
+            // spaces around the =
+            ("Exec = {} %u", &[url]),
+            // localized keys, and keys in other groups, are not ours
+            (
+                "Exec={} %u\nExec[de]=no\n[Desktop Action new]\nExec=no",
+                &[url],
+            ),
+            // quotes
+            ("Exec=\"{}\" %u", &[url]),
+            ("Exec={} \"%u\"", &[url]),
+            (
+                r#"Exec="{}" "a b" --dir="c d" "" %F"#,
+                &["a b", "--dir=c d", "", url],
+            ),
+            // escapes inside quotes
+            (
+                r#"Exec={} "\$a \`b\` \\"c\\" \\\\ \d" %u"#,
+                &[r#"$a `b` "c" \ \d"#, url],
+            ),
+        ];
+        for (exec_line, expected) in cases {
+            let argv = record_xdg_argv("test_xdg_quotes", exec_line, url)
+                .unwrap_or_else(|err| panic!("failed to run {exec_line:?}: {err}"));
+            assert_eq!(&argv, expected, "input: {exec_line:?}");
+        }
+
+        // the path of the browser itself has spaces
+        let argv = record_xdg_argv("test xdg spaces", "Exec=\"{}\" %u", url)
+            .expect("failed to run a browser with spaces in its path");
+        assert_eq!(argv, [url]);
     }
 }
 

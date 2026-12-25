@@ -55,7 +55,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 
 [dev-dependencies]
 actix-web = "4"
-actix-files = "0.6"
+actix-files = "0.7"
 crossbeam-channel = "0.5"
 env_logger = "0.11"
 rand = "0.10"
